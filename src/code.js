@@ -15,7 +15,7 @@ export const MAX_CODE_LINES = 200;
 export const LONG_CODE_LINES = 40;
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const KEYS = new Set(['src', 'lines', 'hl', 'title', 'start']);
-const DIFF_KEYS = new Set([...KEYS, 'file']);
+const DIFF_KEYS = new Set([...KEYS, 'file', 'view']);
 
 export const CODE_EXAMPLE = '```ts src=server/routes.ts lines=18-30 hl=22\n```';
 
@@ -68,7 +68,7 @@ export function parseCodeArgs(args, diff = false) {
     if (value !== true && !keys.has(key)) throw new CodeError(`unknown code block setting "${key}"; use ${[...keys].join(', ')}`, 0, diff ? DIFF_EXAMPLE : CODE_EXAMPLE);
   }
   const text = (key) => (typeof attrs[key] === 'string' || typeof attrs[key] === 'number' ? String(attrs[key]) : undefined);
-  return { src: text('src'), lines: text('lines'), hl: text('hl'), title: text('title'), start: text('start'), file: text('file') };
+  return { src: text('src'), lines: text('lines'), hl: text('hl'), title: text('title'), start: text('start'), file: text('file'), view: text('view') };
 }
 
 // The file under baseDir, or null when the path leaves it. Only the folder the agent works in is quoted, so a draft
@@ -163,8 +163,8 @@ export function renderCode({ lang, args, text, linked = false }, { baseDir = pro
   if (SECRET_TEXT.test(slice)) throw new CodeError(`${opts.src ? `"${opts.src}"` : 'the block'} looks like it holds a key or a token; it is not embedded. Quote other lines or write a sketch`);
 
   const copyButton = copy ? `<button class="am-code-copy" type="button" data-am="copy-code" data-done="${esc(ui.done ?? 'Copied ✓')}" data-failed="${esc(ui.failed ?? 'Copy failed')}">${esc(ui.copyCode ?? 'Copy')}</button>` : '';
-  const long = body.length > LONG_CODE_LINES ? [{ rule: 'code-length', message: `the block has ${body.length} lines; readers skim past long code. Pick the 10 to ${LONG_CODE_LINES} lines that make the point` }] : [];
-  if (isDiff) return renderDiff(text, opts, { copyButton, long });
+  const longWarning = (count) => (count > LONG_CODE_LINES ? [{ rule: 'code-length', message: `the block has ${count} lines; readers skim past long code. Pick the 10 to ${LONG_CODE_LINES} lines that make the point` }] : []);
+  if (isDiff) return renderDiff(text, opts, { copyButton, longWarning });
 
   const last = first + body.length - 1;
   const hl = opts.hl ? parseHighlight(opts.hl) : new Set();
@@ -183,11 +183,13 @@ export function renderCode({ lang, args, text, linked = false }, { baseDir = pro
   const source = opts.src ? ` data-am-src="${esc(opts.src)}"${opts.lines ? ` data-am-lines="${esc(opts.lines)}"` : ''}` : '';
   const head = `<figcaption class="am-code-head"><span class="am-code-title"${opts.title && where ? ` title="${esc(where)}"` : ''}>${esc(title)}</span>${shownLang ? `<span class="am-code-lang">${esc(shownLang)}</span>` : ''}${copyButton}</figcaption>`;
   const html = `<figure class="am-codeblock"${source}>${head}<pre class="am-code${numbered ? ' am-code--num' : ''}"><code${shownLang ? ` data-lang="${esc(shownLang)}"` : ''}>${lines}</code></pre></figure>`;
-  return { html, file: where || null, warnings: long };
+  return { html, file: where || null, warnings: longWarning(body.length) };
 }
 
 // A diff block: the header shows file= (or the +++ path) with a +N −N stat; hl= counts new-side lines.
-function renderDiff(text, opts, { copyButton, long }) {
+// view=inline draws a - / + pair as one row; the length warning counts the rows drawn.
+function renderDiff(text, opts, { copyButton, longWarning }) {
+  if (opts.view !== undefined && opts.view !== 'inline') throw new CodeError(`view=${opts.view}: a diff block takes view=inline, or no view= for - and + lines`, 0, DIFF_EXAMPLE);
   const diff = (() => {
     try { return parseDiff(text, opts.start ? parseRange(opts.start, 'start').from : undefined); } catch (err) {
       if (err instanceof DiffError) throw new CodeError(err.message, err.line, DIFF_EXAMPLE);
@@ -198,10 +200,11 @@ function renderDiff(text, opts, { copyButton, long }) {
   if (hl.size && !diff.numbered) throw new CodeError('hl= on a diff needs line numbers: add an @@ header or start=');
   const outside = [...hl].find((n) => !diff.newLines.has(n));
   if (outside !== undefined) throw new CodeError(`hl=${opts.hl}: line ${outside} is not a new-side line of the diff`);
+  const drawn = diffRowsHtml(diff, hl, { inline: opts.view === 'inline' });
   const file = opts.file ?? diff.title;
   const shownLang = extname(file).slice(1).toLowerCase() || 'diff';
   const stat = `<span class="am-code-stat"><span class="am-code-stat-add">+${diff.add}</span> <span class="am-code-stat-del">−${diff.del}</span></span>`;
   const head = `<figcaption class="am-code-head"><span class="am-code-title"${opts.title && file ? ` title="${esc(file)}"` : ''}>${esc(opts.title ?? file)}</span>${stat}<span class="am-code-lang">${esc(shownLang)}</span>${copyButton}</figcaption>`;
-  const html = `<figure class="am-codeblock am-codeblock--diff">${head}<pre class="am-code am-code--diff${diff.numbered ? ' am-code--dnum' : ''}"><code data-lang="${esc(shownLang)}">${diffRowsHtml(diff, hl)}</code></pre></figure>`;
-  return { html, file: null, warnings: [...diff.warnings, ...long] };
+  const html = `<figure class="am-codeblock am-codeblock--diff">${head}<pre class="am-code am-code--diff${diff.numbered ? ' am-code--dnum' : ''}"><code data-lang="${esc(shownLang)}">${drawn.html}</code></pre></figure>`;
+  return { html, file: null, warnings: [...diff.warnings, ...longWarning(drawn.shown)] };
 }

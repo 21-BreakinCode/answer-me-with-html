@@ -153,11 +153,15 @@ Diff blocks: show a change
 - @@ -60,3 +60,3 @@ starts a hunk: the CLI shows it as a thin row and numbers the lines from it, with two gutters, old and new. Without @@, start=N numbers from N; with neither, the block has no numbers.
 - file= names the file in the header, and the language label comes from its extension. A +++ b/path line names it when file= is missing; title= wins over both.
 - The header shows a stat after the title: +1 −1. Copy copies the diff as written.
+- When a - line and a + line differ in a few words, the changed words are marked: removed words struck through, added words
+  highlighted. Each - line pairs with the first + line of the run after it that shares most of its text. Long lines wrap.
+- view=inline draws each such pair as one row marked ~, with the removed and added words in place. Use it for prose with one
+  paragraph or bullet per line.
 - hl= uses new-side numbers and needs numbers (@@ or start=).
 - diff --git, index, ---, +++ and "\\ No newline at end of file" lines are accepted and not drawn.
 - Cut lines (a line with only ... or …) are an error: the gutter cannot know how many lines were skipped. Split the diff into two hunks, each with its own @@ header.
 - A hunk whose line counts do not match its @@ header is a warning. src= is not supported for a diff yet: paste the diff.
-- The limits are the same as for other code blocks: a warning above ${LONG_CODE_LINES} lines, an error above ${MAX_CODE_LINES}, and the key and token check.`;
+- The limits are the same as for other code blocks: a warning above ${LONG_CODE_LINES} rows drawn (a view=inline pair counts once), an error above ${MAX_CODE_LINES} lines, and the key and token check.`;
 
 const RAW_HELP = `LANG — embed as-is (escape hatch)
 

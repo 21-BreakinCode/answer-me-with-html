@@ -2,6 +2,7 @@
 // parseDiff reads the text into rows, diffRowsHtml draws them. Rows keep the text as written, so Copy gives the diff back.
 
 import { esc } from './svg/text.js';
+import { wordDiff } from './word-diff.js';
 
 // line: the line in the block, from 1. src/code.js turns it into a CodeError with DIFF_EXAMPLE.
 export class DiffError extends Error {
@@ -83,11 +84,61 @@ export function parseDiff(text, start) {
   return { rows, title, add: count('add'), del: count('del'), numbered, newLines, warnings };
 }
 
+// The rows of one kind from index `from` up to the first row of another kind.
+function runOf(rows, from, kind) {
+  const end = rows.findIndex((r, k) => k >= from && r.kind !== kind);
+  return rows.slice(from, end === -1 ? rows.length : end);
+}
+
+// In a run of - lines followed by a run of + lines, each - line pairs with the first + line not taken yet that differs from it
+// in a few words (see src/word-diff.js). A new bullet written above an edited one then does not hide the edit.
+// Returns Map: del row → { add, parts }.
+function wordPairs(rows) {
+  const pairs = new Map();
+  const taken = new Set();
+  rows.forEach((row, i) => {
+    if (row.kind !== 'del' || rows[i - 1]?.kind === 'del') return;
+    const dels = runOf(rows, i, 'del');
+    const adds = runOf(rows, i + dels.length, 'add');
+    for (const del of dels) {
+      for (const add of adds.filter((a) => !taken.has(a))) {
+        const parts = wordDiff(del.text.slice(1), add.text.slice(1));
+        if (!parts) continue;
+        pairs.set(del, { add, parts });
+        taken.add(add);
+        break;
+      }
+    }
+  });
+  return pairs;
+}
+
+const markHtml = (tag, text) => (text ? `<${tag}>${esc(text)}</${tag}>` : '');
+// sides: 'del', 'ins' or both, for a pair drawn as one row.
+const partsHtml = (parts, sides) => parts.map((p) => (p.text === undefined ? sides.map((side) => markHtml(side, p[side])).join('') : esc(p.text))).join('');
+const hasMarks = (parts, side) => parts.some((p) => p[side]);
+
 // One span per row; data-o / data-n hold the old and new number (the gutters are drawn by CSS), hl: the new-side numbers to mark.
-export function diffRowsHtml({ rows, numbered }, hl) {
-  return rows.map((r) => {
-    const marked = r.n !== undefined && hl.has(r.n) ? ' am-ln--hl' : '';
+// A row with word marks keeps its text in .am-ln-text, because the row is a flex box and a bare <del> would be a box of its own.
+// inline: a pair is one row (kind word) with its removed and added words in place, at the place of the - line; its + line stays
+// in place as a hidden row (am-ln--paired), and data-copy holds the - line, so Copy still gives the diff as written.
+// Returns { html, shown }: shown counts the rows a reader sees.
+export function diffRowsHtml({ rows, numbered }, hl, { inline = false } = {}) {
+  const pairs = wordPairs(rows);
+  const addParts = new Map([...pairs.values()].map(({ add, parts }) => [add, parts]));
+  const rowHtml = (r, marked = '', copy) => {
+    const lit = r.n !== undefined && hl.has(r.n) ? ' am-ln--hl' : '';
     const nums = numbered ? `${r.o === undefined ? '' : ` data-o="${r.o}"`}${r.n === undefined ? '' : ` data-n="${r.n}"`}` : '';
-    return `<span class="am-ln am-ln--${r.kind}${marked}"${nums}>${esc(r.text)}</span>`;
-  }).join('');
+    const body = marked ? `<span class="am-ln-text">${esc(r.text[0])}${marked}</span>` : esc(r.text);
+    return `<span class="am-ln am-ln--${r.kind}${lit}"${nums}${copy === undefined ? '' : ` data-copy="${esc(copy)}"`}>${body}</span>`;
+  };
+  const drawn = rows.flatMap((r) => {
+    const pair = pairs.get(r);
+    if (inline && pair) return [rowHtml({ kind: 'word', text: '~', o: r.o, n: pair.add.n }, partsHtml(pair.parts, ['del', 'ins']), r.text)];
+    if (inline && addParts.has(r)) return [rowHtml({ ...r, kind: 'add am-ln--paired' })];
+    const parts = pair?.parts ?? addParts.get(r);
+    const side = r.kind === 'del' ? 'del' : 'ins';
+    return [rowHtml(r, parts && hasMarks(parts, side) ? partsHtml(parts, [side]) : '')];
+  });
+  return { html: drawn.join(''), shown: rows.filter((r) => r.kind !== 'meta').length - (inline ? pairs.size : 0) };
 }

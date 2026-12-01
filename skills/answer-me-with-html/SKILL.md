@@ -168,6 +168,7 @@ Write a component as a fenced code block (```` ```flow ```` … ```` ``` ````); 
 | Walk a reader through a diagram step by step, with an explanation per step, or link it to code lines | `steps` | in a panel with one `flow`, `state` or `tree`: `Item: explanation`; or add one code block and write `Item 12-15: note`; the item is the diagram's text, written without a colon |
 | A plan, refactor or PR summary that changes structure | `flow`, `state`, `tree`, `er` or `api` with change markers | start a line with `+ ` added, `- ` removed, `~ ` changed (a node, field, entity, state, endpoint or section only): `+ A -> B`, `- A -> B`, `~ Node`, tree `+ file.js`, `- dir/`, er `+ Coupon`, `  + phone string`, `+ User 1--* Coupon` |
 | A change to code | diff block | ```` ```diff file=path/to/file.ts ```` and the unified diff inside |
+| A change to prose (one paragraph or bullet per line) | diff block | ```` ```diff view=inline ````: each `-`/`+` pair that differs in a few words is one row with the changed words marked |
 | Code that does not exist yet, or a command | code block | ```` ```ts title="name · sketch" ```` with the code inside |
 
 For `api`, field syntax is `name type [required|optional] | description`. The first unescaped `|` starts the description; write `\|` only for a literal pipe in a type, such as `string \| null`.

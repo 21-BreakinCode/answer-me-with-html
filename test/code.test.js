@@ -159,11 +159,14 @@ test('cli patch: a code file that has moved since the render stays on the page',
   assert.match(html, /New text\./);
 });
 
-test('runtime: a code block copies its lines without the line numbers', async () => {
+test('runtime: a code block copies its lines without the line numbers, and a row\'s data-copy in place of its text', async () => {
   const code = readFileSync(new URL('../src/runtime/page.js', import.meta.url), 'utf8');
   let copied = null;
   const listeners = {};
-  const lines = ['const a = 1;', '  return a;'].map((t) => ({ textContent: t }));
+  const lines = [
+    ...['const a = 1;', '  return a;'].map((t) => ({ textContent: t, dataset: {} })),
+    { textContent: '~a <del>b</del><ins>c</ins>', dataset: { copy: '-a b\n+a c' } },
+  ];
   const button = {
     textContent: 'Copy',
     dataset: { done: 'Copied ✓' },
@@ -178,7 +181,7 @@ test('runtime: a code block copies its lines without the line numbers', async ()
   const sandbox = { document, navigator: { clipboard: { writeText: async (t) => { copied = t; } } }, setTimeout: () => {}, window: { addEventListener() {} } };
   vm.runInNewContext(code, sandbox);
   await listeners.click();
-  assert.equal(copied, 'const a = 1;\n  return a;');
+  assert.equal(copied, 'const a = 1;\n  return a;\n-a b\n+a c');
   assert.equal(button.textContent, 'Copied ✓');
 });
 

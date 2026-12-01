@@ -188,7 +188,7 @@
     const flash = flasher(btn);
     btn.addEventListener('click', async () => {
       const lines = btn.closest('.am-codeblock')?.querySelectorAll('.am-ln') ?? [];
-      flash(await copyText([...lines].map((l) => l.textContent).join('\n')));
+      flash(await copyText([...lines].map((l) => l.dataset.copy ?? l.textContent).join('\n')));
     });
   }
 
